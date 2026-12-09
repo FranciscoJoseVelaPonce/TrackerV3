@@ -4,6 +4,7 @@ import es.tracker.modelo.Oferta;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.TableCell;
 import javafx.util.StringConverter;
 
 import java.text.NumberFormat;
@@ -124,5 +125,21 @@ public final class Formatos {
                 setText(vacio || elemento == null ? desplegable.getPromptText() : elemento.toString());
             }
         });
+    }
+
+    /**
+     * Celda de tabla que enseña una fecha como dd/MM/yyyy.
+     *
+     * @param <S> tipo de las filas de la tabla
+     * @return la celda
+     */
+    public static <S> TableCell<S, LocalDate> celdaFecha() {
+        return new TableCell<>() {
+            @Override
+            protected void updateItem(LocalDate fecha, boolean vacia) {
+                super.updateItem(fecha, vacia);
+                setText(vacia ? null : fecha(fecha));
+            }
+        };
     }
 }

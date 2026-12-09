@@ -2,16 +2,18 @@ package es.tracker.ui.controlador;
 
 import es.tracker.modelo.Empresa;
 import es.tracker.modelo.ResumenEmpresa;
+import es.tracker.servicio.EmpresaService;
 import es.tracker.ui.Dialogos;
 import es.tracker.ui.Formatos;
-import es.tracker.ui.Navegador;
-import es.tracker.ui.Servicios;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.SortedList;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.fxml.Initializable;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -20,19 +22,21 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 
+import java.net.URL;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.ResourceBundle;
 
 /**
- * Pantalla de gestion de empresas: tabla con cuantas candidaturas tiene cada una
- * y formulario al lado para darlas de alta o editarlas.
+ * Controlador de la gestion de empresas: tabla con el numero de candidaturas de
+ * cada empresa a la izquierda y formulario para crear o editar a la derecha.
  */
-public class EmpresasControlador {
+public class EmpresasControlador implements Initializable {
 
     private static final List<String> SECTORES = List.of("Tecnología", "Consultoría", "Telecomunicaciones",
             "Banca", "Seguros", "Administración pública", "Educación", "Sin especificar");
 
-    private final Servicios servicios;
+    private final EmpresaService empresaService;
     private final ObservableList<ResumenEmpresa> empresas = FXCollections.observableArrayList();
     private Empresa empresaEditada;
 
@@ -47,7 +51,7 @@ public class EmpresasControlador {
     @FXML
     private TableColumn<ResumenEmpresa, String> colWeb;
     @FXML
-    private TableColumn<ResumenEmpresa, Integer> colOfertas;
+    private TableColumn<ResumenEmpresa, Long> colOfertas;
     @FXML
     private Button btnEditar;
     @FXML
@@ -68,20 +72,25 @@ public class EmpresasControlador {
     private Button btnGuardar;
 
     /**
-     * Crea el controlador. Lo llama el Navegador al cargar el FXML.
+     * Crea el controlador inyectando el servicio que usa.
      *
-     * @param servicios servicios de la aplicacion
-     * @param navegador no se usa en esta pantalla
+     * @param empresaService servicio de empresas
      */
-    public EmpresasControlador(Servicios servicios, Navegador navegador) {
-        this.servicios = servicios;
+    public EmpresasControlador(EmpresaService empresaService) {
+        this.empresaService = empresaService;
     }
 
-    @FXML
-    private void initialize() {
-        colNombre.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().empresa().nombre()));
-        colSector.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().empresa().sector()));
-        colWeb.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().empresa().web()));
+    /**
+     * Se ejecuta al cargar el FXML: prepara la tabla y el formulario y carga las empresas.
+     *
+     * @param location  ubicacion del FXML
+     * @param resources recursos de la vista, o null
+     */
+    @Override
+    public void initialize(URL location, ResourceBundle resources) {
+        colNombre.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().empresa().getNombre()));
+        colSector.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().empresa().getSector()));
+        colWeb.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().empresa().getWeb()));
         colOfertas.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().ofertas()));
 
         SortedList<ResumenEmpresa> ordenadas = new SortedList<>(empresas);
@@ -89,7 +98,7 @@ public class EmpresasControlador {
         tblEmpresas.setItems(ordenadas);
         tblEmpresas.setPlaceholder(new Label("Todavía no hay empresas."));
 
-        var nadaSeleccionado = tblEmpresas.getSelectionModel().selectedItemProperty().isNull();
+        BooleanBinding nadaSeleccionado = tblEmpresas.getSelectionModel().selectedItemProperty().isNull();
         btnEditar.disableProperty().bind(nadaSeleccionado);
         btnBorrar.disableProperty().bind(nadaSeleccionado);
 
@@ -106,10 +115,9 @@ public class EmpresasControlador {
 
     private void cargar() {
         try {
-            List<ResumenEmpresa> lista = servicios.empresas().listarConNumeroDeOfertas();
-            empresas.setAll(lista);
-            int candidaturas = lista.stream().mapToInt(ResumenEmpresa::ofertas).sum();
-            lblResumen.setText(lista.size() + " empresas · " + candidaturas + " candidaturas enviadas");
+            empresas.setAll(empresaService.listarConNumeroDeOfertas());
+            long candidaturas = empresas.stream().mapToLong(ResumenEmpresa::ofertas).sum();
+            lblResumen.setText(empresas.size() + " empresas · " + candidaturas + " candidaturas enviadas");
         } catch (RuntimeException e) {
             Dialogos.error("No se han podido cargar las empresas", e.getMessage());
         }
@@ -128,37 +136,55 @@ public class EmpresasControlador {
         txtWeb.getStyleClass().remove("campo-error");
     }
 
+    /**
+     * Deja el formulario vacio para crear una empresa nueva.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onNueva() {
+    public void onNueva(ActionEvent actionEvent) {
         tblEmpresas.getSelectionModel().clearSelection();
         limpiarFormulario();
         txtNombre.requestFocus();
     }
 
+    /**
+     * Pasa la empresa elegida al formulario para editarla.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onEditar() {
+    public void onEditar(ActionEvent actionEvent) {
         Empresa empresa = tblEmpresas.getSelectionModel().getSelectedItem().empresa();
         limpiarFormulario();
         empresaEditada = empresa;
         lblTituloFormulario.setText("Editar empresa");
-        txtNombre.setText(empresa.nombre());
-        cmbSector.setValue(empresa.sector());
-        cmbSector.getEditor().setText(empresa.sector());
-        txtWeb.setText(empresa.web());
-        dpFechaRegistro.setValue(empresa.fechaRegistro());
+        txtNombre.setText(empresa.getNombre());
+        cmbSector.setValue(empresa.getSector());
+        cmbSector.getEditor().setText(empresa.getSector());
+        txtWeb.setText(empresa.getWeb());
+        dpFechaRegistro.setValue(empresa.getFechaRegistro());
         txtNombre.requestFocus();
     }
 
+    /**
+     * Guarda la empresa del formulario; si hay un error lo enseña debajo y marca el campo.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onGuardar() {
+    public void onGuardar(ActionEvent actionEvent) {
         try {
-            LocalDate fecha = Formatos.leerFecha(dpFechaRegistro);
-            Empresa empresa = new Empresa(empresaEditada == null ? null : empresaEditada.id(), txtNombre.getText(),
-                    cmbSector.getEditor().getText(), txtWeb.getText(), fecha);
+            Empresa empresa = new Empresa();
+            empresa.setId(empresaEditada == null ? null : empresaEditada.getId());
+            empresa.setNombre(txtNombre.getText());
+            empresa.setSector(cmbSector.getEditor().getText());
+            empresa.setWeb(txtWeb.getText());
+            empresa.setFechaRegistro(Formatos.leerFecha(dpFechaRegistro));
             if (empresaEditada == null) {
-                servicios.empresas().crear(empresa);
+                empresaService.crear(empresa);
             } else {
-                servicios.empresas().actualizar(empresa);
+                empresaService.actualizar(empresa);
             }
             limpiarFormulario();
             cargar();
@@ -173,21 +199,33 @@ public class EmpresasControlador {
         }
     }
 
+    /**
+     * Vacia el formulario sin guardar.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onCancelar() {
+    public void onCancelar(ActionEvent actionEvent) {
         limpiarFormulario();
     }
 
+    /**
+     * Borra la empresa elegida, con sus contactos y candidaturas, despues de pedir confirmacion.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onBorrar() {
+    public void onBorrar(ActionEvent actionEvent) {
         ResumenEmpresa seleccionada = tblEmpresas.getSelectionModel().getSelectedItem();
-        String aviso = seleccionada.ofertas() == 0 ? ""
-                : " Se borrarán también sus " + seleccionada.ofertas() + " candidaturas y las entrevistas de esas candidaturas.";
-        if (!Dialogos.confirmar("Borrar empresa", "¿Seguro que quieres borrar " + seleccionada.empresa().nombre() + "?" + aviso)) {
+        String aviso = " Se borrarán también sus contactos"
+                + (seleccionada.ofertas() == 0 ? "." : ", sus " + seleccionada.ofertas()
+                + " candidaturas y las entrevistas y notas de esas candidaturas.");
+        if (!Dialogos.confirmar("Borrar empresa", "¿Seguro que quieres borrar "
+                + seleccionada.empresa().getNombre() + "?" + aviso)) {
             return;
         }
         try {
-            servicios.empresas().borrar(seleccionada.empresa().id());
+            empresaService.borrar(seleccionada.empresa().getId());
             limpiarFormulario();
             cargar();
         } catch (RuntimeException e) {

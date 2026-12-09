@@ -3,12 +3,16 @@ package es.tracker.ui.controlador;
 import es.tracker.modelo.Empresa;
 import es.tracker.modelo.Estado;
 import es.tracker.modelo.Oferta;
+import es.tracker.servicio.EmpresaService;
+import es.tracker.servicio.OfertaService;
 import es.tracker.ui.Dialogos;
 import es.tracker.ui.Formatos;
-import es.tracker.ui.Navegador;
-import es.tracker.ui.Servicios;
+import es.tracker.ui.comun.ContextoApp;
+import es.tracker.ui.comun.NavegadorEscenas;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.fxml.Initializable;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
@@ -17,20 +21,23 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 
+import java.net.URL;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.ResourceBundle;
 import java.util.function.Supplier;
 
 /**
- * Formulario de alta y edicion de candidaturas. El mismo FXML sirve para las dos
- * cosas: {@link #nueva()} lo deja vacio y {@link #editar(Oferta)} lo rellena.
+ * Controlador del formulario de alta y edicion de candidaturas. Si en el
+ * {@link ContextoApp} hay una candidatura, el formulario se rellena con sus datos
+ * y se edita; si no, se da de alta una nueva.
  */
-public class OfertaFormularioControlador {
+public class OfertaFormularioControlador implements Initializable {
 
-    private final Servicios servicios;
-    private final Navegador navegador;
+    private final OfertaService ofertaService;
+    private final EmpresaService empresaService;
     private Oferta ofertaEditada;
 
     @FXML
@@ -50,30 +57,35 @@ public class OfertaFormularioControlador {
     @FXML
     private TextArea txtDescripcion;
     @FXML
-    private TextArea txtNotas;
-    @FXML
     private Label lblError;
     @FXML
     private Button btnGuardar;
 
     /**
-     * Crea el controlador. Lo llama el Navegador al cargar el FXML.
+     * Crea el controlador inyectando los servicios que usa.
      *
-     * @param servicios servicios de la aplicacion
-     * @param navegador para cambiar de pantalla
+     * @param ofertaService  servicio de candidaturas
+     * @param empresaService servicio de empresas, para el desplegable
      */
-    public OfertaFormularioControlador(Servicios servicios, Navegador navegador) {
-        this.servicios = servicios;
-        this.navegador = navegador;
+    public OfertaFormularioControlador(OfertaService ofertaService, EmpresaService empresaService) {
+        this.ofertaService = ofertaService;
+        this.empresaService = empresaService;
     }
 
-    @FXML
-    private void initialize() {
+    /**
+     * Se ejecuta al cargar el FXML: prepara los campos y, si hay una candidatura en
+     * el contexto, los rellena con sus datos.
+     *
+     * @param location  ubicacion del FXML
+     * @param resources recursos de la vista, o null
+     */
+    @Override
+    public void initialize(URL location, ResourceBundle resources) {
         cmbEstado.setItems(FXCollections.observableArrayList(Estado.values()));
         Formatos.textoSiVacio(cmbEmpresa);
         Formatos.prepararFecha(dpFecha);
         try {
-            cmbEmpresa.setItems(FXCollections.observableArrayList(servicios.empresas().listar()));
+            cmbEmpresa.setItems(FXCollections.observableArrayList(empresaService.listar()));
         } catch (RuntimeException e) {
             Dialogos.error("No se han podido cargar las empresas", e.getMessage());
         }
@@ -86,42 +98,35 @@ public class OfertaFormularioControlador {
         for (Control campo : List.of(txtTitulo, cmbEmpresa, dpFecha, txtSalario, txtEnlace)) {
             campo.focusedProperty().addListener((observable, antes, ahora) -> campo.getStyleClass().remove("campo-error"));
         }
+
+        if (ContextoApp.getInstance().getDatos().containsKey(ContextoApp.OFERTA)) {
+            ofertaEditada = (Oferta) ContextoApp.getInstance().get(ContextoApp.OFERTA);
+            lblTitulo.setText("Editar candidatura");
+            txtTitulo.setText(ofertaEditada.getTitulo());
+            cmbEmpresa.setValue(cmbEmpresa.getItems().stream()
+                    .filter(empresa -> Objects.equals(empresa.getId(), ofertaEditada.getEmpresa().getId()))
+                    .findFirst()
+                    .orElse(null));
+            cmbEstado.setValue(ofertaEditada.getEstado());
+            dpFecha.setValue(ofertaEditada.getFechaPostulacion());
+            txtEnlace.setText(ofertaEditada.getEnlace());
+            txtSalario.setText(ofertaEditada.getSalario() == null ? ""
+                    : Formatos.salario(ofertaEditada.getSalario()).replace(" €", ""));
+            txtDescripcion.setText(ofertaEditada.getDescripcion());
+        } else {
+            lblTitulo.setText("Nueva candidatura");
+            cmbEstado.setValue(Estado.PENDIENTE);
+            dpFecha.setValue(LocalDate.now());
+        }
     }
 
     /**
-     * Prepara el formulario para una candidatura nueva: estado pendiente y fecha de hoy.
-     */
-    public void nueva() {
-        ofertaEditada = null;
-        lblTitulo.setText("Nueva candidatura");
-        cmbEstado.setValue(Estado.PENDIENTE);
-        dpFecha.setValue(LocalDate.now());
-        txtTitulo.requestFocus();
-    }
-
-    /**
-     * Rellena el formulario con una candidatura para editarla.
+     * Valida el formulario y guarda la candidatura; si todo va bien abre su detalle.
      *
-     * @param oferta la candidatura a editar
+     * @param actionEvent evento del boton
      */
-    public void editar(Oferta oferta) {
-        ofertaEditada = oferta;
-        lblTitulo.setText("Editar candidatura");
-        txtTitulo.setText(oferta.titulo());
-        cmbEmpresa.setValue(cmbEmpresa.getItems().stream()
-                .filter(empresa -> Objects.equals(empresa.id(), oferta.empresa().id()))
-                .findFirst()
-                .orElse(null));
-        cmbEstado.setValue(oferta.estado());
-        dpFecha.setValue(oferta.fechaPostulacion());
-        txtEnlace.setText(oferta.enlace());
-        txtSalario.setText(oferta.salario() == null ? "" : Formatos.salario(oferta.salario()).replace(" €", ""));
-        txtDescripcion.setText(oferta.descripcion());
-        txtNotas.setText(oferta.notas());
-    }
-
     @FXML
-    private void onGuardar() {
+    public void onGuardar(ActionEvent actionEvent) {
         List<String> errores = new ArrayList<>();
         LocalDate fecha = leer(dpFecha, errores, () -> Formatos.leerFecha(dpFecha));
         Double salario = leer(txtSalario, errores, () -> Formatos.leerSalario(txtSalario.getText()));
@@ -138,31 +143,39 @@ public class OfertaFormularioControlador {
             return;
         }
 
+        Oferta oferta = new Oferta();
+        oferta.setId(ofertaEditada == null ? null : ofertaEditada.getId());
+        oferta.setTitulo(txtTitulo.getText());
+        oferta.setEmpresa(cmbEmpresa.getValue());
+        oferta.setEstado(cmbEstado.getValue());
+        oferta.setFechaPostulacion(fecha);
+        oferta.setEnlace(txtEnlace.getText());
+        oferta.setDescripcion(txtDescripcion.getText());
+        oferta.setSalario(salario);
         try {
-            Oferta oferta = new Oferta(ofertaEditada == null ? null : ofertaEditada.id(), txtTitulo.getText(),
-                    cmbEmpresa.getValue(), cmbEstado.getValue(), fecha, txtEnlace.getText(),
-                    txtDescripcion.getText(), salario, txtNotas.getText());
-            int id;
             if (ofertaEditada == null) {
-                id = servicios.ofertas().crear(oferta).id();
+                oferta = ofertaService.crear(oferta);
             } else {
-                servicios.ofertas().actualizar(oferta);
-                id = oferta.id();
+                ofertaService.actualizar(oferta);
             }
-            OfertaDetalleControlador detalle = navegador.mostrar("oferta-detalle.fxml");
-            detalle.mostrar(id);
+            ContextoApp.getInstance().put(ContextoApp.OFERTA, oferta);
+            NavegadorEscenas.navegarA("oferta-detalle.fxml", oferta.getTitulo());
         } catch (RuntimeException e) {
             lblError.setText(e.getMessage());
         }
     }
 
+    /**
+     * Vuelve sin guardar: al detalle si se estaba editando o al listado si era nueva.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onCancelar() {
+    public void onCancelar(ActionEvent actionEvent) {
         if (ofertaEditada == null) {
-            navegador.mostrar("ofertas.fxml");
+            NavegadorEscenas.navegarA("ofertas.fxml", "Candidaturas");
         } else {
-            OfertaDetalleControlador detalle = navegador.mostrar("oferta-detalle.fxml");
-            detalle.mostrar(ofertaEditada.id());
+            NavegadorEscenas.navegarA("oferta-detalle.fxml", ofertaEditada.getTitulo());
         }
     }
 

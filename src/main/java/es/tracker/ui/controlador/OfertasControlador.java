@@ -4,17 +4,21 @@ import es.tracker.modelo.Empresa;
 import es.tracker.modelo.Estado;
 import es.tracker.modelo.FiltroOferta;
 import es.tracker.modelo.Oferta;
+import es.tracker.servicio.EmpresaService;
 import es.tracker.servicio.OfertaService;
 import es.tracker.ui.Dialogos;
 import es.tracker.ui.Formatos;
-import es.tracker.ui.Navegador;
-import es.tracker.ui.Servicios;
+import es.tracker.ui.comun.ContextoApp;
+import es.tracker.ui.comun.NavegadorEscenas;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.SortedList;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.fxml.Initializable;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -28,19 +32,22 @@ import javafx.stage.FileChooser;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.ResourceBundle;
 import java.util.function.Function;
 
 /**
- * Pantalla con el listado de candidaturas. Los filtros se pueden combinar y la
- * busqueda se hace en la base de datos cada vez que cambia alguno.
+ * Controlador del listado de candidaturas: tabla ordenable, filtros combinables,
+ * cambio de estado desde la tabla, borrar, importar el CSV y abrir el detalle o el
+ * formulario. La candidatura elegida se pasa a las otras vistas con el {@link ContextoApp}.
  */
-public class OfertasControlador {
+public class OfertasControlador implements Initializable {
 
-    private final Servicios servicios;
-    private final Navegador navegador;
+    private final OfertaService ofertaService;
+    private final EmpresaService empresaService;
     private final ObservableList<Oferta> ofertas = FXCollections.observableArrayList();
 
     @FXML
@@ -83,18 +90,24 @@ public class OfertasControlador {
     private Button btnBorrar;
 
     /**
-     * Crea el controlador. Lo llama el Navegador al cargar el FXML.
+     * Crea el controlador inyectando los servicios que usa.
      *
-     * @param servicios servicios de la aplicacion
-     * @param navegador para cambiar de pantalla
+     * @param ofertaService  servicio de candidaturas
+     * @param empresaService servicio de empresas, para el filtro por empresa
      */
-    public OfertasControlador(Servicios servicios, Navegador navegador) {
-        this.servicios = servicios;
-        this.navegador = navegador;
+    public OfertasControlador(OfertaService ofertaService, EmpresaService empresaService) {
+        this.ofertaService = ofertaService;
+        this.empresaService = empresaService;
     }
 
-    @FXML
-    private void initialize() {
+    /**
+     * Se ejecuta al cargar el FXML: prepara la tabla y los filtros y carga las candidaturas.
+     *
+     * @param location  ubicacion del FXML
+     * @param resources recursos de la vista, o null
+     */
+    @Override
+    public void initialize(URL location, ResourceBundle resources) {
         prepararTabla();
         prepararFiltros();
         cargarEmpresas();
@@ -102,14 +115,14 @@ public class OfertasControlador {
     }
 
     private void prepararTabla() {
-        colId.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().id()));
-        colTitulo.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().titulo()));
-        colEmpresa.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().empresa().nombre()));
-        colEstado.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().estado()));
+        colId.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().getId()));
+        colTitulo.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().getTitulo()));
+        colEmpresa.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().getEmpresa().getNombre()));
+        colEstado.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().getEstado()));
         colEstado.setCellFactory(columna -> new CeldaEstado());
-        colFecha.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().fechaPostulacion()));
-        colFecha.setCellFactory(columna -> celdaTexto(Formatos::fecha));
-        colSalario.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().salario()));
+        colFecha.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().getFechaPostulacion()));
+        colFecha.setCellFactory(columna -> Formatos.celdaFecha());
+        colSalario.setCellValueFactory(celda -> new ReadOnlyObjectWrapper<>(celda.getValue().getSalario()));
         colSalario.setCellFactory(columna -> celdaTexto(Formatos::salario));
         colSalario.setComparator(Comparator.nullsFirst(Comparator.naturalOrder()));
 
@@ -127,7 +140,7 @@ public class OfertasControlador {
             return fila;
         });
 
-        var nadaSeleccionado = tblOfertas.getSelectionModel().selectedItemProperty().isNull();
+        BooleanBinding nadaSeleccionado = tblOfertas.getSelectionModel().selectedItemProperty().isNull();
         btnVer.disableProperty().bind(nadaSeleccionado);
         btnEditar.disableProperty().bind(nadaSeleccionado);
         btnBorrar.disableProperty().bind(nadaSeleccionado);
@@ -151,7 +164,7 @@ public class OfertasControlador {
 
     private void cargarEmpresas() {
         try {
-            cmbEmpresa.setItems(FXCollections.observableArrayList(servicios.empresas().listar()));
+            cmbEmpresa.setItems(FXCollections.observableArrayList(empresaService.listar()));
         } catch (RuntimeException e) {
             Dialogos.error("No se han podido cargar las empresas", e.getMessage());
         }
@@ -164,7 +177,7 @@ public class OfertasControlador {
             filtro = new FiltroOferta(
                     txtBuscar.getText(),
                     cmbEstado.getValue(),
-                    empresa == null ? null : empresa.id(),
+                    empresa == null ? null : empresa.getId(),
                     Formatos.leerSalario(txtSalarioMin.getText()),
                     Formatos.leerSalario(txtSalarioMax.getText()),
                     dpDesde.getValue(),
@@ -175,22 +188,27 @@ public class OfertasControlador {
         }
         lblErrorFiltro.setText("");
         try {
-            List<Oferta> encontradas = servicios.ofertas().buscar(filtro);
-            ofertas.setAll(encontradas);
-            lblResumen.setText(resumen(encontradas));
+            ofertas.setAll(ofertaService.buscar(filtro));
+            actualizarResumen();
         } catch (RuntimeException e) {
             Dialogos.error("No se han podido cargar las candidaturas", e.getMessage());
         }
     }
 
-    private static String resumen(List<Oferta> lista) {
-        long pendientes = lista.stream().filter(oferta -> oferta.estado() == Estado.PENDIENTE).count();
-        long enEntrevista = lista.stream().filter(oferta -> oferta.estado() == Estado.ENTREVISTA).count();
-        return lista.size() + " candidaturas · " + pendientes + " pendientes · " + enEntrevista + " en entrevista";
+    private void actualizarResumen() {
+        long pendientes = ofertas.stream().filter(oferta -> oferta.getEstado() == Estado.PENDIENTE).count();
+        long enEntrevista = ofertas.stream().filter(oferta -> oferta.getEstado() == Estado.ENTREVISTA).count();
+        lblResumen.setText(ofertas.size() + " candidaturas · " + pendientes + " pendientes · "
+                + enEntrevista + " en entrevista");
     }
 
+    /**
+     * Quita todos los filtros y vuelve a cargar todas las candidaturas.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onLimpiarFiltros() {
+    public void onLimpiarFiltros(ActionEvent actionEvent) {
         txtBuscar.clear();
         txtSalarioMin.clear();
         txtSalarioMax.clear();
@@ -201,40 +219,65 @@ public class OfertasControlador {
         buscar();
     }
 
+    /**
+     * Abre el formulario vacio para dar de alta una candidatura.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onNueva() {
-        OfertaFormularioControlador formulario = navegador.mostrar("oferta-formulario.fxml");
-        formulario.nueva();
+    public void onNueva(ActionEvent actionEvent) {
+        ContextoApp.getInstance().getDatos().remove(ContextoApp.OFERTA);
+        NavegadorEscenas.navegarA("oferta-formulario.fxml", "Nueva candidatura");
     }
 
+    /**
+     * Abre el detalle de la candidatura elegida.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onVer() {
+    public void onVer(ActionEvent actionEvent) {
         abrirDetalle(tblOfertas.getSelectionModel().getSelectedItem());
     }
 
+    /**
+     * Abre el formulario con los datos de la candidatura elegida para editarla.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onEditar() {
-        OfertaFormularioControlador formulario = navegador.mostrar("oferta-formulario.fxml");
-        formulario.editar(tblOfertas.getSelectionModel().getSelectedItem());
+    public void onEditar(ActionEvent actionEvent) {
+        ContextoApp.getInstance().put(ContextoApp.OFERTA, tblOfertas.getSelectionModel().getSelectedItem());
+        NavegadorEscenas.navegarA("oferta-formulario.fxml", "Editar candidatura");
     }
 
+    /**
+     * Borra la candidatura elegida despues de pedir confirmacion.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onBorrar() {
+    public void onBorrar(ActionEvent actionEvent) {
         Oferta oferta = tblOfertas.getSelectionModel().getSelectedItem();
-        if (!Dialogos.confirmar("Borrar candidatura", "¿Seguro que quieres borrar «" + oferta.titulo() + "» de "
-                + oferta.empresa().nombre() + "? También se borrarán sus entrevistas.")) {
+        if (!Dialogos.confirmar("Borrar candidatura", "¿Seguro que quieres borrar «" + oferta.getTitulo() + "» de "
+                + oferta.getEmpresa().getNombre() + "? También se borrarán sus entrevistas y sus notas.")) {
             return;
         }
         try {
-            servicios.ofertas().borrar(oferta.id());
+            ofertaService.borrar(oferta.getId());
             buscar();
         } catch (RuntimeException e) {
             Dialogos.error("No se ha podido borrar la candidatura", e.getMessage());
         }
     }
 
+    /**
+     * Importa las candidaturas de un CSV de la v1.0 que elige el usuario.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onImportar() {
+    public void onImportar(ActionEvent actionEvent) {
         FileChooser selector = new FileChooser();
         selector.setTitle("Importar candidaturas");
         selector.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV (separado por ;)", "*.csv"));
@@ -243,7 +286,7 @@ public class OfertasControlador {
             return;
         }
         try {
-            OfertaService.ResultadoImportacion resultado = servicios.ofertas().importar(archivo.toPath());
+            OfertaService.ResultadoImportacion resultado = ofertaService.importar(archivo.toPath());
             String mensaje = "Candidaturas importadas: " + resultado.importadas()
                     + "\nEmpresas nuevas: " + resultado.empresasCreadas();
             if (!resultado.lineasNoValidas().isEmpty()) {
@@ -258,15 +301,15 @@ public class OfertasControlador {
     }
 
     private void abrirDetalle(Oferta oferta) {
-        OfertaDetalleControlador detalle = navegador.mostrar("oferta-detalle.fxml");
-        detalle.mostrar(oferta.id());
+        ContextoApp.getInstance().put(ContextoApp.OFERTA, oferta);
+        NavegadorEscenas.navegarA("oferta-detalle.fxml", oferta.getTitulo());
     }
 
     private void cambiarEstado(Oferta oferta, Estado nuevo) {
         try {
-            servicios.ofertas().cambiarEstado(oferta.id(), nuevo);
-            ofertas.set(ofertas.indexOf(oferta), oferta.conEstado(nuevo));
-            lblResumen.setText(resumen(ofertas));
+            ofertaService.cambiarEstado(oferta.getId(), nuevo);
+            oferta.setEstado(nuevo);
+            actualizarResumen();
         } catch (RuntimeException e) {
             Dialogos.error("No se ha podido cambiar el estado", e.getMessage());
             buscar();
@@ -283,10 +326,6 @@ public class OfertasControlador {
         };
     }
 
-    /**
-     * Celda de la columna Estado: un desplegable con el color del estado que
-     * permite cambiarlo directamente desde la tabla.
-     */
     private final class CeldaEstado extends TableCell<Oferta, Estado> {
 
         private final ComboBox<Estado> desplegable = new ComboBox<>(FXCollections.observableArrayList(Estado.values()));

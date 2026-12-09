@@ -1,41 +1,53 @@
 package es.tracker.ui;
 
 import es.tracker.config.ConfiguracionBD;
-import es.tracker.config.FabricaConexiones;
-import es.tracker.config.InicializadorBD;
+import es.tracker.config.ConfiguracionIa;
+import es.tracker.config.FabricaSesiones;
+import es.tracker.ia.GeneradorService;
+import es.tracker.ia.ProveedorModeloOllama;
 import es.tracker.repositorio.LectorCsvOfertas;
-import es.tracker.repositorio.RepositorioEmpresasJdbc;
-import es.tracker.repositorio.RepositorioEntrevistasJdbc;
-import es.tracker.repositorio.RepositorioOfertasJdbc;
+import es.tracker.repositorio.RepositorioContactos;
+import es.tracker.repositorio.RepositorioEmpresas;
+import es.tracker.repositorio.RepositorioEntrevistas;
+import es.tracker.repositorio.RepositorioEstadisticas;
+import es.tracker.repositorio.RepositorioNotas;
+import es.tracker.repositorio.RepositorioOfertas;
+import es.tracker.servicio.ContactoService;
 import es.tracker.servicio.EmpresaService;
 import es.tracker.servicio.EntrevistaService;
+import es.tracker.servicio.EstadisticasService;
+import es.tracker.servicio.NotaService;
 import es.tracker.servicio.OfertaService;
+import es.tracker.ui.comun.NavegadorEscenas;
 import javafx.application.Application;
 import javafx.application.Platform;
-import javafx.scene.Scene;
 import javafx.stage.Stage;
+import org.hibernate.SessionFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.Map;
 
 /**
- * Aplicacion JavaFX. Lee la configuracion, crea las tablas si no existen, junta
- * repositorios y servicios y muestra la ventana principal.
+ * Clase principal de la aplicacion JavaFX. Lee la configuracion, crea el
+ * SessionFactory de Hibernate (que crea o actualiza las tablas), junta
+ * repositorios y servicios, prepara el navegador de escenas y muestra la
+ * ventana principal. Al salir cierra el SessionFactory.
  */
 public class AppTracker extends Application {
 
-    /** Archivo con los datos de conexion, en la carpeta desde la que se ejecuta. */
+    /** Archivo con la configuracion de la base de datos y de Ollama. */
     public static final Path ARCHIVO_CONFIGURACION = Path.of("config.properties");
 
     /**
-     * Prepara todo y abre la ventana. Si no se puede conectar con la base de datos
-     * se avisa con un mensaje y se cierra la aplicacion.
+     * Punto de entrada de JavaFX. Si no se puede conectar con la base de datos lo
+     * avisa con un mensaje y se cierra sin enseñar trazas.
      *
-     * @param ventana la ventana principal que da JavaFX
+     * @param stage el escenario principal que crea JavaFX
      */
     @Override
-    public void start(Stage ventana) {
+    public void start(Stage stage) {
         Servicios servicios;
         try {
             servicios = crearServicios();
@@ -45,24 +57,36 @@ public class AppTracker extends Application {
             Platform.exit();
             return;
         }
+        NavegadorEscenas.setStage(stage);
+        NavegadorEscenas.setServicios(servicios);
+        NavegadorEscenas.setHostServices(getHostServices());
+        NavegadorEscenas.iniciar();
+        stage.setMinWidth(1040);
+        stage.setMinHeight(660);
+        stage.show();
+    }
 
-        Navegador navegador = new Navegador(servicios, getHostServices());
-        Scene escena = new Scene(navegador.cargarLayout(), 1200, 760);
-        escena.getStylesheets().add(AppTracker.class.getResource("/es/tracker/ui/css/tracker.css").toExternalForm());
-        ventana.setTitle("Tracker de Candidaturas");
-        ventana.setMinWidth(1000);
-        ventana.setMinHeight(640);
-        ventana.setScene(escena);
-        ventana.show();
+    /**
+     * Cierra el SessionFactory de Hibernate y con el las conexiones a la base de datos.
+     */
+    @Override
+    public void stop() {
+        FabricaSesiones.cerrar();
     }
 
     private static Servicios crearServicios() throws IOException {
-        ConfiguracionBD configuracion = ConfiguracionBD.cargar(ARCHIVO_CONFIGURACION, System.getenv());
-        FabricaConexiones fabrica = new FabricaConexiones(configuracion);
-        InicializadorBD.crearTablas(fabrica);
+        Map<String, String> entorno = System.getenv();
+        FabricaSesiones.iniciar(ConfiguracionBD.cargar(ARCHIVO_CONFIGURACION, entorno));
+        SessionFactory sf = FabricaSesiones.getSessionFactory();
+        Clock reloj = Clock.systemDefaultZone();
+        RepositorioEmpresas repositorioEmpresas = new RepositorioEmpresas(sf);
         return new Servicios(
-                new OfertaService(new RepositorioOfertasJdbc(fabrica), new LectorCsvOfertas(), Clock.systemDefaultZone()),
-                new EmpresaService(new RepositorioEmpresasJdbc(fabrica)),
-                new EntrevistaService(new RepositorioEntrevistasJdbc(fabrica)));
+                new OfertaService(sf, new RepositorioOfertas(sf), repositorioEmpresas, new LectorCsvOfertas(), reloj),
+                new EmpresaService(sf, repositorioEmpresas),
+                new EntrevistaService(sf, new RepositorioEntrevistas(sf)),
+                new NotaService(sf, new RepositorioNotas(sf), reloj),
+                new ContactoService(sf, new RepositorioContactos(sf), reloj),
+                new EstadisticasService(sf, new RepositorioEstadisticas(sf)),
+                new GeneradorService(new ProveedorModeloOllama(ConfiguracionIa.cargar(ARCHIVO_CONFIGURACION, entorno))));
     }
 }

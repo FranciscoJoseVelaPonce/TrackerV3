@@ -61,8 +61,6 @@
                                 <Label styleClass="etiqueta-campo" text="Descripción" GridPane.rowIndex="6"/>
                                 <TextArea fx:id="txtDescripcion" accessibleText="Descripción de la oferta" prefRowCount="3" promptText="Funciones, requisitos, tecnologías..." wrapText="true" GridPane.columnSpan="2" GridPane.rowIndex="7"/>
 
-                                <Label styleClass="etiqueta-campo" text="Notas" GridPane.rowIndex="8"/>
-                                <TextArea fx:id="txtNotas" accessibleText="Notas personales" prefRowCount="2" promptText="Cómo te enteraste de la oferta, contactos..." wrapText="true" GridPane.columnSpan="2" GridPane.rowIndex="9"/>
                             </children>
                         </GridPane>
                         <Label styleClass="nota-pie" text="Los campos con * son obligatorios."/>

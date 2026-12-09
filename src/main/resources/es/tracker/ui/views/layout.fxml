@@ -35,6 +35,18 @@
                         <Tooltip text="Gestión de entrevistas (Alt+N)"/>
                     </tooltip>
                 </ToggleButton>
+                <ToggleButton fx:id="btnContactos" maxWidth="Infinity" mnemonicParsing="true" onAction="#onContactos"
+                              styleClass="boton-menu" text="C_ontactos" toggleGroup="$grupoMenu">
+                    <tooltip>
+                        <Tooltip text="Gestión de contactos (Alt+O)"/>
+                    </tooltip>
+                </ToggleButton>
+                <ToggleButton fx:id="btnEstadisticas" maxWidth="Infinity" mnemonicParsing="true" onAction="#onEstadisticas"
+                              styleClass="boton-menu" text="E_stadísticas" toggleGroup="$grupoMenu">
+                    <tooltip>
+                        <Tooltip text="Panel de estadísticas (Alt+S)"/>
+                    </tooltip>
+                </ToggleButton>
             </children>
         </VBox>
     </left>
