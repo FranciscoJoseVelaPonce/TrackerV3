@@ -1,8 +1,8 @@
 package es.tracker.repositorio;
 
 /**
- * Error al leer o escribir en la base de datos. Envuelve la SQLException para
- * que el servicio y la interfaz no dependan de JDBC y puedan mostrar un mensaje claro.
+ * Error al leer o escribir en la base de datos. Envuelve las excepciones de Hibernate para
+ * que el servicio y la interfaz no dependan de Hibernate y puedan mostrar un mensaje claro.
  */
 public class PersistenciaException extends RuntimeException {
 
