@@ -256,3 +256,117 @@
 .ids-fechas {
     -fx-font-family: "JetBrains Mono", "Consolas", monospace;
 }
+
+.button.boton-ia {
+    -fx-background-color: -color-secundario;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.button.boton-ia:hover {
+    -fx-background-color: derive(-color-secundario, -12%);
+}
+
+.text-field:focused, .text-area:focused, .combo-box:focused, .date-picker:focused, .list-view:focused {
+    -fx-border-color: -color-primario;
+    -fx-border-width: 2;
+}
+
+.toggle-button:focused {
+    -fx-border-color: -color-primario;
+    -fx-border-radius: 8;
+}
+
+.list-view {
+    -fx-background-color: -color-superficie;
+    -fx-border-color: -color-borde;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+}
+
+.list-cell {
+    -fx-padding: 6 8 6 8;
+    -fx-text-fill: -color-texto;
+}
+
+.list-cell:filled:selected {
+    -fx-background-color: -color-primario-claro;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8 8 0 0;
+    -fx-padding: 6 16 6 16;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: -color-superficie;
+    -fx-border-color: -color-borde -color-borde transparent -color-borde;
+    -fx-border-radius: 8 8 0 0;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab .tab-label {
+    -fx-text-fill: -color-texto-suave;
+    -fx-font-weight: bold;
+}
+
+.tab-pane > .tab-header-area > .headers-region > .tab:selected .tab-label {
+    -fx-text-fill: -color-primario;
+}
+
+.tab-pane > .tab-header-area > .tab-header-background {
+    -fx-background-color: transparent;
+}
+
+.contenido-pestana {
+    -fx-background-color: -color-superficie;
+    -fx-border-color: -color-borde;
+    -fx-padding: 16;
+}
+
+.kpi {
+    -fx-min-width: 150;
+}
+
+.kpi-valor {
+    -fx-font-family: "Lexend", "Segoe UI Semibold", sans-serif;
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-primario;
+}
+
+.chart-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-texto;
+}
+
+.axis-label {
+    -fx-text-fill: -color-texto-suave;
+}
+
+.axis {
+    -fx-tick-label-fill: -color-texto;
+}
+
+.chart-plot-background {
+    -fx-background-color: -color-superficie;
+}
+
+.default-color0.chart-bar {
+    -fx-bar-fill: -color-primario;
+    -fx-background-radius: 4 4 0 0;
+}
+
+.capa-espera {
+    -fx-background-color: rgba(255, 255, 255, 0.88);
+    -fx-background-radius: 8;
+}
+
+.texto-ia {
+    -fx-font-size: 14px;
+}
+
+.texto-ia:disabled {
+    -fx-opacity: 0.6;
+}
