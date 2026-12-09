@@ -1,47 +1,88 @@
 package es.tracker.modelo;
 
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
 /**
- * Una empresa a la que se han enviado candidaturas. Al crearla se comprueba
- * que los datos obligatorios estan bien.
- *
- * @param id            numero que la identifica, o null si todavia no se ha guardado
- * @param nombre        nombre de la empresa
- * @param sector        sector de actividad, por ejemplo "Consultoría"
- * @param web           url de la web corporativa, puede estar vacia
- * @param fechaRegistro dia en que se registro la empresa en la aplicacion
+ * Empresa a la que se han enviado candidaturas. Tiene sus candidaturas y sus
+ * contactos en dos relaciones uno a muchos. Los getters y setters los genera Lombok.
  */
-public record Empresa(Integer id, String nombre, String sector, String web, LocalDate fechaRegistro) {
+@Getter
+@Setter
+@NoArgsConstructor
+@Entity
+@Table(name = "empresa")
+public class Empresa {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id", nullable = false)
+    private Integer id;
+
+    @Column(name = "nombre", nullable = false, unique = true, length = 100)
+    private String nombre;
+
+    @Column(name = "sector", nullable = false, length = 60)
+    private String sector;
+
+    @Column(name = "web")
+    private String web;
+
+    @Column(name = "fecha_registro", nullable = false)
+    private LocalDate fechaRegistro;
+
+    @OneToMany(mappedBy = "empresa", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE)
+    private List<Oferta> ofertas = new ArrayList<>();
+
+    @OneToMany(mappedBy = "empresa", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE)
+    private List<Contacto> contactos = new ArrayList<>();
 
     /**
-     * Comprueba los datos antes de crear la empresa.
+     * Devuelve la web de la empresa.
      *
-     * @throws IllegalArgumentException si falta el nombre, el sector o la fecha de registro
+     * @return la web, o texto vacio si no tiene
      */
-    public Empresa {
-        if (nombre == null || nombre.isBlank()) {
-            throw new IllegalArgumentException("El nombre de la empresa no puede estar vacío.");
-        }
-        if (sector == null || sector.isBlank()) {
-            throw new IllegalArgumentException("El sector de la empresa no puede estar vacío.");
-        }
-        if (fechaRegistro == null) {
-            throw new IllegalArgumentException("La fecha de registro es obligatoria.");
-        }
-        nombre = nombre.strip();
-        sector = sector.strip();
-        web = web == null ? "" : web.strip();
+    public String getWeb() {
+        return web == null ? "" : web;
     }
 
     /**
-     * Hace una copia de la empresa con otro id. Se usa al guardarla por primera vez.
+     * Dos empresas son iguales si tienen el mismo id.
      *
-     * @param nuevoId el id que le ha dado la base de datos
-     * @return la empresa igual pero con el id nuevo
+     * @param otro el otro objeto
+     * @return true si es la misma empresa guardada
      */
-    public Empresa conId(int nuevoId) {
-        return new Empresa(nuevoId, nombre, sector, web, fechaRegistro);
+    @Override
+    public boolean equals(Object otro) {
+        if (this == otro) {
+            return true;
+        }
+        return otro instanceof Empresa empresa && id != null && id.equals(empresa.id);
+    }
+
+    /**
+     * Codigo hash a partir del id.
+     *
+     * @return el codigo hash
+     */
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
     }
 
     /**

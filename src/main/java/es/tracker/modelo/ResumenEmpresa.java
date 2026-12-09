@@ -7,5 +7,5 @@ package es.tracker.modelo;
  * @param empresa la empresa
  * @param ofertas cuantas candidaturas tiene
  */
-public record ResumenEmpresa(Empresa empresa, int ofertas) {
+public record ResumenEmpresa(Empresa empresa, Long ofertas) {
 }

@@ -1,85 +1,132 @@
 package es.tracker.modelo;
 
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
 /**
- * Una candidatura a una oferta de empleo. Desde la v2.0 la empresa es una
- * referencia a {@link Empresa} y se añaden la descripcion y el salario.
- * Al crearla se comprueba que los datos obligatorios estan bien.
- *
- * @param id               numero que identifica la oferta, o null si todavia no se ha guardado
- * @param titulo           puesto al que nos presentamos
- * @param empresa          empresa que publica la oferta
- * @param estado           como va el proceso
- * @param fechaPostulacion dia en el que mandamos la candidatura
- * @param enlace           url de la oferta, puede estar vacio
- * @param descripcion      descripcion de la oferta, puede estar vacia
- * @param salario          salario anual ofrecido, o null si no se sabe
- * @param notas            notas personales, pueden estar vacias
+ * Candidatura a una oferta de empleo. Pertenece a una {@link Empresa} y tiene sus
+ * entrevistas y sus notas en dos relaciones uno a muchos. Desde la v3.0 las notas
+ * ya no son un texto, son entidades {@link Nota}. Los getters y setters los genera Lombok.
  */
-public record Oferta(
-        Integer id,
-        String titulo,
-        Empresa empresa,
-        Estado estado,
-        LocalDate fechaPostulacion,
-        String enlace,
-        String descripcion,
-        Double salario,
-        String notas) {
+@Getter
+@Setter
+@NoArgsConstructor
+@Entity
+@Table(name = "oferta")
+public class Oferta {
 
     /** Formato de las fechas en el CSV y en la interfaz (dd/MM/yyyy). */
     public static final DateTimeFormatter FORMATO_FECHA =
             DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
 
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id", nullable = false)
+    private Integer id;
+
+    @Column(name = "titulo", nullable = false, length = 150)
+    private String titulo;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "id_empresa", nullable = false)
+    private Empresa empresa;
+
+    @Convert(converter = ConversorEstado.class)
+    @Column(name = "estado", nullable = false, length = 20)
+    private Estado estado;
+
+    @Column(name = "fecha_postulacion", nullable = false)
+    private LocalDate fechaPostulacion;
+
+    @Column(name = "enlace")
+    private String enlace;
+
+    @Column(name = "descripcion", columnDefinition = "TEXT")
+    private String descripcion;
+
+    @Column(name = "salario")
+    private Double salario;
+
+    @OneToMany(mappedBy = "oferta", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("fecha ASC")
+    private List<Entrevista> entrevistas = new ArrayList<>();
+
+    @OneToMany(mappedBy = "oferta", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("fecha DESC")
+    private List<Nota> notas = new ArrayList<>();
+
     /**
-     * Comprueba los datos antes de crear la oferta.
+     * Añade una nota a la candidatura y deja enlazados los dos lados de la relacion.
+     * Al guardar la candidatura se guarda tambien la nota.
      *
-     * @throws IllegalArgumentException si falta el titulo, la empresa, el estado o la fecha,
-     *                                  o si el salario es negativo
+     * @param nota la nota nueva
      */
-    public Oferta {
-        if (titulo == null || titulo.isBlank()) {
-            throw new IllegalArgumentException("El título no puede estar vacío.");
-        }
-        if (empresa == null) {
-            throw new IllegalArgumentException("La empresa es obligatoria.");
-        }
-        if (estado == null) {
-            throw new IllegalArgumentException("El estado es obligatorio. Estados permitidos: " + Estado.textosPermitidos());
-        }
-        if (fechaPostulacion == null) {
-            throw new IllegalArgumentException("La fecha de postulación es obligatoria.");
-        }
-        if (salario != null && salario < 0) {
-            throw new IllegalArgumentException("El salario no puede ser negativo.");
-        }
-        titulo = titulo.strip();
-        enlace = enlace == null ? "" : enlace.strip();
-        descripcion = descripcion == null ? "" : descripcion.strip();
-        notas = notas == null ? "" : notas.strip();
+    public void addNota(Nota nota) {
+        nota.setOferta(this);
+        notas.add(nota);
     }
 
     /**
-     * Hace una copia de la oferta con otro id. Se usa al guardarla por primera vez.
+     * Devuelve el enlace de la oferta.
      *
-     * @param nuevoId el id que le ha dado la base de datos
-     * @return la oferta igual pero con el id nuevo
+     * @return el enlace, o texto vacio si no tiene
      */
-    public Oferta conId(int nuevoId) {
-        return new Oferta(nuevoId, titulo, empresa, estado, fechaPostulacion, enlace, descripcion, salario, notas);
+    public String getEnlace() {
+        return enlace == null ? "" : enlace;
     }
 
     /**
-     * Hace una copia de la oferta con otro estado.
+     * Devuelve la descripcion de la oferta.
      *
-     * @param nuevoEstado el estado nuevo
-     * @return la oferta igual pero con el estado cambiado
+     * @return la descripcion, o texto vacio si no tiene
      */
-    public Oferta conEstado(Estado nuevoEstado) {
-        return new Oferta(id, titulo, empresa, nuevoEstado, fechaPostulacion, enlace, descripcion, salario, notas);
+    public String getDescripcion() {
+        return descripcion == null ? "" : descripcion;
+    }
+
+    /**
+     * Dos candidaturas son iguales si tienen el mismo id.
+     *
+     * @param otro el otro objeto
+     * @return true si es la misma candidatura guardada
+     */
+    @Override
+    public boolean equals(Object otro) {
+        if (this == otro) {
+            return true;
+        }
+        return otro instanceof Oferta oferta && id != null && id.equals(oferta.id);
+    }
+
+    /**
+     * Codigo hash a partir del id.
+     *
+     * @return el codigo hash
+     */
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
     }
 
     /**
@@ -89,6 +136,6 @@ public record Oferta(
      */
     @Override
     public String toString() {
-        return titulo + " · " + empresa.nombre();
+        return titulo + " · " + (empresa == null ? "" : empresa.getNombre());
     }
 }

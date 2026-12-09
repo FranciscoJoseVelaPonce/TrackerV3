@@ -1,49 +1,86 @@
 package es.tracker.modelo;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.time.LocalDate;
+import java.util.Objects;
 
 /**
- * Una entrevista de una candidatura. Al crearla se comprueba que los datos
- * obligatorios estan bien.
- *
- * @param id        numero que la identifica, o null si todavia no se ha guardado
- * @param oferta    candidatura a la que pertenece
- * @param fecha     dia de la entrevista
- * @param tipo      telefonica, tecnica, presencial u online
- * @param notas     notas sobre la entrevista, pueden estar vacias
- * @param resultado pendiente, positivo o negativo
+ * Entrevista de una candidatura. Pertenece a una {@link Oferta}.
+ * Los getters y setters los genera Lombok.
  */
-public record Entrevista(Integer id, Oferta oferta, LocalDate fecha, TipoEntrevista tipo,
-                         String notas, ResultadoEntrevista resultado) {
+@Getter
+@Setter
+@NoArgsConstructor
+@Entity
+@Table(name = "entrevista")
+public class Entrevista {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id", nullable = false)
+    private Integer id;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "id_oferta", nullable = false)
+    private Oferta oferta;
+
+    @Column(name = "fecha", nullable = false)
+    private LocalDate fecha;
+
+    @Convert(converter = ConversorTipoEntrevista.class)
+    @Column(name = "tipo", nullable = false, length = 20)
+    private TipoEntrevista tipo;
+
+    @Column(name = "notas", columnDefinition = "TEXT")
+    private String notas;
+
+    @Convert(converter = ConversorResultado.class)
+    @Column(name = "resultado", nullable = false, length = 20)
+    private ResultadoEntrevista resultado;
 
     /**
-     * Comprueba los datos antes de crear la entrevista.
+     * Devuelve las notas de la entrevista.
      *
-     * @throws IllegalArgumentException si falta la oferta, la fecha, el tipo o el resultado
+     * @return las notas, o texto vacio si no tiene
      */
-    public Entrevista {
-        if (oferta == null || oferta.id() == null) {
-            throw new IllegalArgumentException("La entrevista tiene que pertenecer a una candidatura guardada.");
-        }
-        if (fecha == null) {
-            throw new IllegalArgumentException("La fecha de la entrevista es obligatoria.");
-        }
-        if (tipo == null) {
-            throw new IllegalArgumentException("El tipo de entrevista es obligatorio.");
-        }
-        if (resultado == null) {
-            throw new IllegalArgumentException("El resultado de la entrevista es obligatorio.");
-        }
-        notas = notas == null ? "" : notas.strip();
+    public String getNotas() {
+        return notas == null ? "" : notas;
     }
 
     /**
-     * Hace una copia de la entrevista con otro id. Se usa al guardarla por primera vez.
+     * Dos entrevistas son iguales si tienen el mismo id.
      *
-     * @param nuevoId el id que le ha dado la base de datos
-     * @return la entrevista igual pero con el id nuevo
+     * @param otro el otro objeto
+     * @return true si es la misma entrevista guardada
      */
-    public Entrevista conId(int nuevoId) {
-        return new Entrevista(nuevoId, oferta, fecha, tipo, notas, resultado);
+    @Override
+    public boolean equals(Object otro) {
+        if (this == otro) {
+            return true;
+        }
+        return otro instanceof Entrevista entrevista && id != null && id.equals(entrevista.id);
+    }
+
+    /**
+     * Codigo hash a partir del id.
+     *
+     * @return el codigo hash
+     */
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
     }
 }
