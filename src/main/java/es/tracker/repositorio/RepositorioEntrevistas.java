@@ -1,59 +1,48 @@
 package es.tracker.repositorio;
 
 import es.tracker.modelo.Entrevista;
+import org.hibernate.SessionFactory;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
- * Operaciones con las entrevistas guardadas, sin decir donde se guardan.
+ * Repositorio de {@link Entrevista} sobre Hibernate con consultas HQL. Las consultas
+ * traen ya la candidatura y su empresa con JOIN FETCH, porque la interfaz las enseña
+ * despues de cerrar la sesion. Necesita una transaccion activa abierta por el servicio.
  */
-public interface RepositorioEntrevistas {
+public class RepositorioEntrevistas extends RepositorioHibernate<Entrevista> {
+
+    private static final String SELECT_ENTREVISTA =
+            "SELECT en FROM Entrevista en JOIN FETCH en.oferta o JOIN FETCH o.empresa";
 
     /**
-     * Devuelve todas las entrevistas con su candidatura y empresa, de la mas reciente a la mas antigua.
+     * Crea el repositorio.
      *
-     * @return la lista de entrevistas
+     * @param sessionFactory fabrica de sesiones compartida
      */
-    List<Entrevista> listar();
+    public RepositorioEntrevistas(SessionFactory sessionFactory) {
+        super(sessionFactory, Entrevista.class);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>De la mas reciente a la mas antigua.</p>
+     */
+    @Override
+    public List<Entrevista> listar() {
+        return sesion().createQuery(SELECT_ENTREVISTA + " ORDER BY en.fecha DESC, en.id DESC", Entrevista.class)
+                .getResultList();
+    }
 
     /**
      * Devuelve las entrevistas de una candidatura ordenadas por fecha.
      *
      * @param idOferta el id de la candidatura
-     * @return la lista de entrevistas de esa candidatura
+     * @return las entrevistas de esa candidatura
      */
-    List<Entrevista> listarDeOferta(int idOferta);
-
-    /**
-     * Busca una entrevista por su id.
-     *
-     * @param id el id de la entrevista
-     * @return la entrevista, o vacio si no existe
-     */
-    Optional<Entrevista> buscarPorId(int id);
-
-    /**
-     * Guarda una entrevista nueva.
-     *
-     * @param entrevista la entrevista, sin id
-     * @return la entrevista con el id que le ha dado la base de datos
-     */
-    Entrevista guardar(Entrevista entrevista);
-
-    /**
-     * Guarda los cambios de una entrevista que ya existe.
-     *
-     * @param entrevista la entrevista con su id y los datos nuevos
-     * @return true si se ha actualizado, false si no existia
-     */
-    boolean actualizar(Entrevista entrevista);
-
-    /**
-     * Borra una entrevista.
-     *
-     * @param id el id de la entrevista
-     * @return true si se ha borrado, false si no existia
-     */
-    boolean borrar(int id);
+    public List<Entrevista> listarDeOferta(Integer idOferta) {
+        return sesion().createQuery(SELECT_ENTREVISTA + " WHERE o.id = :idOferta ORDER BY en.fecha, en.id", Entrevista.class)
+                .setParameter("idOferta", idOferta)
+                .getResultList();
+    }
 }
