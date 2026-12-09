@@ -1,68 +1,59 @@
 package es.tracker.repositorio;
 
 import es.tracker.modelo.Empresa;
-import es.tracker.modelo.ResumenEmpresa;
+import org.hibernate.SessionFactory;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
- * Operaciones con las empresas guardadas, sin decir donde se guardan.
+ * Repositorio de {@link Empresa} sobre Hibernate con consultas HQL.
+ * Necesita una transaccion activa abierta por el servicio.
  */
-public interface RepositorioEmpresas {
+public class RepositorioEmpresas extends RepositorioHibernate<Empresa> {
 
     /**
-     * Devuelve todas las empresas ordenadas por nombre.
+     * Crea el repositorio.
      *
-     * @return la lista de empresas
+     * @param sessionFactory fabrica de sesiones compartida
      */
-    List<Empresa> listar();
+    public RepositorioEmpresas(SessionFactory sessionFactory) {
+        super(sessionFactory, Empresa.class);
+    }
 
     /**
-     * Devuelve todas las empresas con el numero de candidaturas de cada una.
-     *
-     * @return la lista de empresas con su numero de candidaturas
+     * {@inheritDoc}
+     * <p>Ordenadas por nombre.</p>
      */
-    List<ResumenEmpresa> listarConNumeroDeOfertas();
+    @Override
+    public List<Empresa> listar() {
+        return sesion().createQuery("FROM Empresa e ORDER BY e.nombre", Empresa.class).getResultList();
+    }
 
     /**
-     * Busca una empresa por su id.
+     * Busca una empresa por su nombre sin distinguir mayusculas y minusculas.
      *
-     * @param id el id de la empresa
+     * @param nombre nombre a buscar
      * @return la empresa, o vacio si no existe
      */
-    Optional<Empresa> buscarPorId(int id);
+    public Optional<Empresa> buscarPorNombre(String nombre) {
+        return sesion().createQuery("FROM Empresa e WHERE LOWER(e.nombre) = LOWER(:nombre)", Empresa.class)
+                .setParameter("nombre", nombre.strip())
+                .uniqueResultOptional();
+    }
 
     /**
-     * Busca una empresa por su nombre exacto, sin mirar mayusculas.
+     * Cuenta las candidaturas de cada empresa con una consulta HQL agrupada.
+     * Las empresas sin candidaturas no aparecen.
      *
-     * @param nombre el nombre de la empresa
-     * @return la empresa, o vacio si no existe
+     * @return el numero de candidaturas por id de empresa
      */
-    Optional<Empresa> buscarPorNombre(String nombre);
-
-    /**
-     * Guarda una empresa nueva.
-     *
-     * @param empresa la empresa, sin id
-     * @return la empresa con el id que le ha dado la base de datos
-     */
-    Empresa guardar(Empresa empresa);
-
-    /**
-     * Guarda los cambios de una empresa que ya existe.
-     *
-     * @param empresa la empresa con su id y los datos nuevos
-     * @return true si se ha actualizado, false si no existia
-     */
-    boolean actualizar(Empresa empresa);
-
-    /**
-     * Borra una empresa junto con sus candidaturas y las entrevistas de esas
-     * candidaturas, todo en una transaccion.
-     *
-     * @param id el id de la empresa
-     * @return true si se ha borrado, false si no existia
-     */
-    boolean borrar(int id);
+    public Map<Integer, Long> contarOfertasPorEmpresa() {
+        return sesion().createQuery("SELECT o.empresa.id, COUNT(o) FROM Oferta o GROUP BY o.empresa.id", Object[].class)
+                .getResultList()
+                .stream()
+                .collect(Collectors.toMap(fila -> (Integer) fila[0], fila -> (Long) fila[1]));
+    }
 }
