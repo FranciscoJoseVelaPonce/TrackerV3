@@ -4,11 +4,13 @@ import es.tracker.modelo.Entrevista;
 import es.tracker.modelo.Oferta;
 import es.tracker.modelo.ResultadoEntrevista;
 import es.tracker.modelo.TipoEntrevista;
+import es.tracker.servicio.EntrevistaService;
 import es.tracker.ui.Formatos;
-import es.tracker.ui.Navegador;
-import es.tracker.ui.Servicios;
+import es.tracker.ui.comun.ContextoApp;
 import javafx.collections.FXCollections;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.fxml.Initializable;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -16,17 +18,19 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.stage.Stage;
 
+import java.net.URL;
 import java.time.LocalDate;
+import java.util.ResourceBundle;
 
 /**
- * Dialogo para añadir o editar una entrevista desde el detalle de una candidatura.
+ * Controlador del dialogo para añadir o editar una entrevista desde el detalle de
+ * una candidatura. La candidatura y, si se edita, la entrevista llegan por el {@link ContextoApp}.
  */
-public class EntrevistaDialogoControlador {
+public class EntrevistaDialogoControlador implements Initializable {
 
-    private final Servicios servicios;
+    private final EntrevistaService entrevistaService;
     private Oferta oferta;
     private Entrevista entrevistaEditada;
-    private boolean guardada;
 
     @FXML
     private Label lblTitulo;
@@ -46,75 +50,78 @@ public class EntrevistaDialogoControlador {
     private Button btnGuardar;
 
     /**
-     * Crea el controlador. Lo llama el Navegador al cargar el FXML.
+     * Crea el controlador inyectando el servicio que usa.
      *
-     * @param servicios servicios de la aplicacion
-     * @param navegador no se usa en este dialogo
+     * @param entrevistaService servicio de entrevistas
      */
-    public EntrevistaDialogoControlador(Servicios servicios, Navegador navegador) {
-        this.servicios = servicios;
+    public EntrevistaDialogoControlador(EntrevistaService entrevistaService) {
+        this.entrevistaService = entrevistaService;
     }
 
-    @FXML
-    private void initialize() {
+    /**
+     * Se ejecuta al cargar el FXML: prepara los campos y los rellena con la entrevista
+     * del contexto si se esta editando.
+     *
+     * @param location  ubicacion del FXML
+     * @param resources recursos de la vista, o null
+     */
+    @Override
+    public void initialize(URL location, ResourceBundle resources) {
         cmbTipo.setItems(FXCollections.observableArrayList(TipoEntrevista.values()));
         cmbResultado.setItems(FXCollections.observableArrayList(ResultadoEntrevista.values()));
         Formatos.textoSiVacio(cmbTipo);
         Formatos.prepararFecha(dpFecha);
         btnGuardar.disableProperty().bind(cmbTipo.valueProperty().isNull().or(cmbResultado.valueProperty().isNull()));
-    }
 
-    /**
-     * Prepara el dialogo antes de mostrarlo.
-     *
-     * @param oferta     candidatura a la que pertenece la entrevista
-     * @param entrevista entrevista a editar, o null para crear una nueva
-     */
-    public void preparar(Oferta oferta, Entrevista entrevista) {
-        this.oferta = oferta;
-        this.entrevistaEditada = entrevista;
+        oferta = (Oferta) ContextoApp.getInstance().get(ContextoApp.OFERTA);
         lblOferta.setText(oferta.toString());
-        if (entrevista == null) {
+        if (ContextoApp.getInstance().getDatos().containsKey(ContextoApp.ENTREVISTA)) {
+            entrevistaEditada = (Entrevista) ContextoApp.getInstance().get(ContextoApp.ENTREVISTA);
+            lblTitulo.setText("Editar entrevista");
+            dpFecha.setValue(entrevistaEditada.getFecha());
+            cmbTipo.setValue(entrevistaEditada.getTipo());
+            cmbResultado.setValue(entrevistaEditada.getResultado());
+            txtNotas.setText(entrevistaEditada.getNotas());
+        } else {
             lblTitulo.setText("Nueva entrevista");
             dpFecha.setValue(LocalDate.now());
             cmbResultado.setValue(ResultadoEntrevista.PENDIENTE);
-        } else {
-            lblTitulo.setText("Editar entrevista");
-            dpFecha.setValue(entrevista.fecha());
-            cmbTipo.setValue(entrevista.tipo());
-            cmbResultado.setValue(entrevista.resultado());
-            txtNotas.setText(entrevista.notas());
         }
     }
 
     /**
-     * Dice si el usuario ha guardado la entrevista o ha cancelado.
+     * Guarda la entrevista y cierra el dialogo; si hay un error lo enseña en el formulario.
      *
-     * @return true si se ha guardado
+     * @param actionEvent evento del boton
      */
-    public boolean isGuardada() {
-        return guardada;
-    }
-
     @FXML
-    private void onGuardar() {
+    public void onGuardar(ActionEvent actionEvent) {
         try {
-            Entrevista entrevista = new Entrevista(entrevistaEditada == null ? null : entrevistaEditada.id(), oferta,
-                    Formatos.leerFecha(dpFecha), cmbTipo.getValue(), txtNotas.getText(), cmbResultado.getValue());
+            Entrevista entrevista = new Entrevista();
+            entrevista.setId(entrevistaEditada == null ? null : entrevistaEditada.getId());
+            entrevista.setOferta(oferta);
+            entrevista.setFecha(Formatos.leerFecha(dpFecha));
+            entrevista.setTipo(cmbTipo.getValue());
+            entrevista.setResultado(cmbResultado.getValue());
+            entrevista.setNotas(txtNotas.getText());
             if (entrevistaEditada == null) {
-                servicios.entrevistas().crear(entrevista);
+                entrevistaService.crear(entrevista);
             } else {
-                servicios.entrevistas().actualizar(entrevista);
+                entrevistaService.actualizar(entrevista);
             }
-            guardada = true;
             cerrar();
         } catch (RuntimeException e) {
             lblError.setText(e.getMessage());
         }
     }
 
+    /**
+     * Cierra el dialogo sin guardar.
+     *
+     * @param actionEvent evento del boton
+     */
     @FXML
-    private void onCancelar() {
+    public void onCancelar(ActionEvent actionEvent) {
         cerrar();
     }
 
